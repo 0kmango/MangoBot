@@ -22,9 +22,9 @@ discord.py[voice]==2.7.1
 davey==0.1.7
 
 # --- Música ---
-yt-dlp==2026.10.26
+yt-dlp==2026.11.23
 spotipy==2.26.0
-lyricsgenius==3.18.1
+lyricsgenius==3.19.0
 
 # --- Configuración y utilidades ---
 python-dotenv==1.2.4
@@ -33,13 +33,13 @@ python-dotenv==1.2.4
 #  Mango AI (texto y voz)
 # ============================================================
 # Cliente para cualquier API compatible con OpenAI (OpenAI, Groq, Ollama…)
-openai>=3.57.0,<4
+openai>=3.63.0,<4
 # Recepción de audio en canales de voz (sink de discord.py 2.x)
 discord-ext-voice-recv==0.5.2a179
 # STT local sin API (Whisper en CPU)
 faster-whisper==1.2.1
 # TTS neuronal gratuito (voces es-ES / es-MX)
-edge-tts==7.3.1
+edge-tts==7.4.2
 # Mezcla de música + voz y conversión PCM
 numpy>=2.4.6
 # HTTP asíncrono (lo usa el cliente de voz y las llamadas a APIs)
