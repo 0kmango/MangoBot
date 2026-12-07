@@ -13,6 +13,6 @@
 # Motor de inferencia (funciona en Python 3.11-3.14)
 onnxruntime>=1.32.0
 # Voces Piper (una voz = un .onnx de ~60 MB)
-piper-tts>=1.8.0
+piper-tts>=1.9.0
 # Voces Kokoro-82M (modelo de ~311 MB, mejor prosodia)
 kokoro-onnx>=0.6.1
