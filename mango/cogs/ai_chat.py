@@ -267,6 +267,13 @@ class AIChat(commands.Cog):
             )
             return
 
+        # Si la herramienta ya informó del problema con un embed (por ejemplo,
+        # «No pude preparar …»), no se envía además el texto del modelo: sería
+        # un mensaje contradictorio diciendo que la canción suena.
+        if tools.handled_reply:
+            log.info("La herramienta ya respondió; no se envía texto adicional")
+            return
+
         await self.bot.memory.add(scope, "user", user_entry)
         await self.bot.memory.add(scope, "assistant", reply)
 

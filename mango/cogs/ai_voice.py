@@ -60,6 +60,9 @@ VOICE_USER_COOLDOWN = 2.5
 # Si tras «oye Mango» el audio dura al menos esto y no se entendió nada, se
 # avisa por voz («no te pillé»). Si fue más corto, solo dijo el nombre.
 NO_ENTENDI_MIN_SEGUNDOS = 1.8
+# Tras decir solo «oye Mango» se espera la instrucción unos segundos, pero
+# solo del mismo usuario que lo dijo.
+WAKE_FOLLOWUP_SECONDS = 6
 
 
 def _is_listening(voice) -> bool:
@@ -83,23 +86,32 @@ class VoiceSession:
     channel_id: int
     text_channel: Optional[discord.abc.Messageable] = None
     active_until: float = 0.0
+    active_user_id: Optional[int] = None
     wake_enabled: bool = True
     announced: bool = False
     queue: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=MAX_QUEUE))
     worker: Optional[asyncio.Task] = None
 
-    def in_conversation(self) -> bool:
-        return time.monotonic() < self.active_until
+    def in_conversation(self, user_id: Optional[int] = None) -> bool:
+        if time.monotonic() >= self.active_until:
+            return False
+        # Si la ventana pertenece a alguien, los demás miembros siempre deben
+        # decir «oye Mango»: la charla ajena no activa al bot.
+        if user_id is not None and self.active_user_id is not None:
+            return user_id == self.active_user_id
+        return True
 
-    def open_window(self, seconds: int) -> None:
+    def open_window(self, seconds: int, *, user_id: Optional[int] = None) -> None:
         """Abre la ventana de conversación (0 = nunca: hace falta «oye Mango")."""
         if seconds <= 0:
-            self.active_until = 0.0
+            self.close_window()
             return
         self.active_until = time.monotonic() + max(5, seconds)
+        self.active_user_id = user_id
 
     def close_window(self) -> None:
         self.active_until = 0.0
+        self.active_user_id = None
 
 
 if voice_recv is not None:
@@ -343,9 +355,11 @@ class AIVoice(commands.Cog):
             session.text_channel = self._default_text_channel(guild, player)
 
         # Si ya escuchamos de verdad en ese mismo canal, no se reinicia nada.
+        # Armar la escucha NUNCA abre una ventana de conversación: sin «oye
+        # Mango» el bot debe permanecer callado.
         if self._sink_channels.get(guild.id) == channel.id and _is_listening(voice):
             session.wake_enabled = True
-            session.open_window(self.bot.config.voice_session_timeout)
+            session.close_window()
             return True
 
         self._ensure_worker(session)
@@ -354,7 +368,7 @@ class AIVoice(commands.Cog):
             return False
 
         session.wake_enabled = True
-        session.open_window(self.bot.config.voice_session_timeout)
+        session.close_window()
 
         warning = self._voice_warning(guild)
         if warning and not self._warned.get(guild.id):
@@ -540,7 +554,7 @@ class AIVoice(commands.Cog):
             )
             return
         segundos = self.bot.config.voice_session_timeout or 30
-        session.open_window(segundos)
+        session.open_window(segundos, user_id=ctx.author.id)
         await ctx.send(
             embed=personality.success_embed(
                 f"Te escucho durante {segundos} s sin decir la palabra clave. Dispara."
@@ -689,7 +703,7 @@ class AIVoice(commands.Cog):
         if player.is_speaking:
             return
 
-        conversando = session.in_conversation()
+        conversando = session.in_conversation(user_id)
         segundos = len(pcm) / (SAMPLE_RATE * CHANNELS * SAMPLE_WIDTH)
         config = self.bot.config
 
@@ -778,6 +792,7 @@ class AIVoice(commands.Cog):
             # Un saludo («hola Mango») se contesta al instante: es una persona
             # saludando, no una petición. Nunca se pone música por eso.
             if es_saludo(text):
+                session.close_window()
                 log.info("[voz] %s saludó: contesto sin poner nada", name)
                 await self._hablar_saludo(player)
                 return
@@ -786,13 +801,22 @@ class AIVoice(commands.Cog):
             # haciendo. Pero si el audio era largo, es que habló y no se
             # entendió: se le avisa por voz.
             if segundos >= NO_ENTENDI_MIN_SEGUNDOS:
+                session.close_window()
                 log.info("[voz] %s: no entendí la petición tras «oye Mango»", name)
                 await self._speak_sentence(
                     player, personality.pick(personality.AI_NO_ENTENDI)
                 )
             else:
+                if wake:
+                    # Espera breve la instrucción, solo de quien dijo «oye Mango».
+                    session.open_window(WAKE_FOLLOWUP_SECONDS, user_id=user_id)
                 log.info("[voz] %s dijo solo la palabra clave: sigo a lo mío", name)
             return
+
+        # La ventana de conversación (si está configurada > 0) pertenece solo
+        # al usuario que habló. En modo estricto (0) queda cerrada y la próxima
+        # petición vuelve a exigir «oye Mango».
+        session.open_window(config.voice_session_timeout, user_id=user_id)
 
         # Límite de tasa por usuario: una petición cada VOICE_USER_COOLDOWN.
         # Los controles («salta», «para») no cuentan: deben ser instantáneos.

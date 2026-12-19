@@ -101,6 +101,16 @@ class MangoBot(commands.Bot):
                 )
             )
 
+        if config.llm_fallback2_enabled:
+            services.append(
+                LLMService(
+                    base_url=config.llm_fallback2_base_url or "https://api.openai.com/v1",
+                    api_key=config.llm_fallback2_api_key,
+                    model=config.llm_fallback2_model,
+                    temperature=config.llm_temperature,
+                )
+            )
+
         return services[0] if len(services) == 1 else LLMRouter(services)
 
     def _llm_chain(self) -> list[str]:

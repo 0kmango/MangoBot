@@ -346,6 +346,10 @@ def test_wake_word() -> None:
         strip_wake_word("Oye Mango pon música", words) == "pon música",
         "quita la palabra de activación y deja la petición",
     )
+    check(
+        strip_wake_word("Oye Mango.", words) == "",
+        "decir solo «Oye Mango» no se toma como una orden",
+    )
 
 
 def test_audio_helpers() -> None:
@@ -588,6 +592,10 @@ def test_optimizaciones_voz() -> None:
         "la ventana de conversación es configurable (0 = estricto, >0 = fluida)",
     )
     check(
+        base.voice_session_timeout == 0,
+        "por defecto solo responde tras la palabra clave «oye Mango»",
+    )
+    check(
         base.voice_conversation_filter is True,
         "con la conversación abierta se filtra la charla que no va dirigida a él",
     )
@@ -612,6 +620,11 @@ def test_optimizaciones_voz() -> None:
     check(not sesion.in_conversation(), "con timeout 0 la conversación queda cerrada")
     sesion.open_window(30)
     check(sesion.in_conversation(), "con timeout >0 se abre la ventana de conversación")
+    sesion.open_window(30, user_id=1)
+    check(
+        sesion.in_conversation(1) and not sesion.in_conversation(2),
+        "la ventana de conversación pertenece solo a quien dio la orden",
+    )
     sesion.close_window()
     check(not sesion.in_conversation(), "close_window() la cierra")
     check(

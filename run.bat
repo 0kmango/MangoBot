@@ -82,6 +82,12 @@ exit /b %errorlevel%
 
 :fondo
 call :comprobar_entorno || exit /b 1
+call :esta_corriendo
+if not errorlevel 1 (
+  echo Mango Bot ya esta en ejecucion ^(PID %BOTPID%^).
+  echo    Parar: run.bat --stop
+  exit /b 0
+)
 for /f %%i in ('powershell -NoProfile -Command "(Start-Process -FilePath '%PY%' -ArgumentList 'bot.py' -WindowStyle Hidden -PassThru).Id"') do set "BOTPID=%%i"
 if not defined BOTPID (
   echo [ERROR] No pude lanzar el bot en segundo plano.
@@ -93,13 +99,23 @@ echo    Logs:  type mango.log   (o abrelo con tu editor)
 echo    Parar: run.bat --stop
 exit /b 0
 
-:parar
+:esta_corriendo
 set "BOTPID="
-if exist "%PIDFILE%" (
-  for /f "usebackq delims=" %%i in ("%PIDFILE%") do set "BOTPID=%%i"
+if not exist "%PIDFILE%" exit /b 1
+for /f "usebackq delims=" %%i in ("%PIDFILE%") do set "BOTPID=%%i"
+if not defined BOTPID exit /b 1
+tasklist /FI "PID eq %BOTPID%" 2>nul | find /I "%BOTPID%" >nul
+if errorlevel 1 (
+  del "%PIDFILE%" >nul 2>nul
+  set "BOTPID="
+  exit /b 1
 )
+exit /b 0
+
+:parar
+call :esta_corriendo
 if defined BOTPID (
-  taskkill /PID %BOTPID% /F >nul 2>nul
+  taskkill /PID %BOTPID% /T /F >nul 2>nul
   if errorlevel 1 (
     echo No habia ningun bot corriendo con ese PID.
   ) else (
@@ -108,6 +124,6 @@ if defined BOTPID (
   del "%PIDFILE%" >nul 2>nul
   exit /b 0
 )
-echo No encuentro el archivo %PIDFILE%.
+echo No encuentro ningun bot en segundo plano en ejecucion.
 echo Si lo lanzaste en esta ventana, cierrala o pulsa Ctrl+C.
 exit /b 1

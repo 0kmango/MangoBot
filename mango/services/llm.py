@@ -433,3 +433,32 @@ class LLMRouter:
                         self._services[index + 1].model,
                     )
         raise last_error or LLMError("Ningún proveedor de LLM respondió.")
+
+    async def stream(self, **kwargs: Any) -> AsyncIterator[str]:
+        """Como :meth:`reply`, pero en streaming y con cadena de respaldo.
+
+        Solo se cambia de proveedor si aún no se ha emitido texto: reiniciar a
+        mitad de una frase haría que Mango repitiera lo que ya dijo.
+        """
+        last_error: Exception | None = None
+        for index, service in enumerate(self._services):
+            emitido = False
+            try:
+                async for trozo in service.stream(**kwargs):
+                    emitido = True
+                    yield trozo
+                return
+            except LLMError as exc:
+                last_error = exc
+                if emitido:
+                    raise
+                if index + 1 < len(self._services):
+                    log.warning(
+                        "El proveedor %s falló en streaming (%s); pruebo con %s",
+                        service.model,
+                        str(exc)[:120],
+                        self._services[index + 1].model,
+                    )
+                    continue
+                raise
+        raise last_error or LLMError("Ningún proveedor de LLM respondió.")

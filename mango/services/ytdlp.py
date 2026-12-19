@@ -66,24 +66,32 @@ def normalizar_url(url: str) -> str:
     return limpia
 
 BASE_OPTIONS: dict[str, Any] = {
-    "format": "bestaudio[ext=m4a]/bestaudio/best",
+    # m4a primero (compatible con todo), webm después. Sin forzar
+    # `player_client`: los clientes android/ios quedan sin formatos
+    # descargables en YouTube y yt-dlp falla con
+    # «Requested format is not available».
+    "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
     "noplaylist": True,
     "quiet": True,
     "no_warnings": True,
-    "ignoreerrors": True,
+    # False para que un fallo real (formato, vídeo no disponible…) se muestre
+    # como excepción y no se confunda con «Sin resultados».
+    "ignoreerrors": False,
     "extractor_retries": 3,
     "socket_timeout": 15,
     "default_search": "ytsearch1",
     "skip_download": True,
     "geo_bypass": True,
     "nocheckcertificate": True,
-    "extractor_args": {"youtube": {"player_client": ["android", "ios"]}},
 }
 
 FLAT_OPTIONS: dict[str, Any] = {
     **BASE_OPTIONS,
     "extract_flat": "in_playlist",
     "noplaylist": False,
+    # En listados sí conviene saltar vídeos privados/eliminados sin abortar
+    # toda la playlist o la búsqueda.
+    "ignoreerrors": True,
 }
 
 STREAM_CACHE_TTL = 1800      # 30 min (las URLs de YouTube caducan)
@@ -397,7 +405,6 @@ class YTDLPService:
             return track, True
 
         return None, True
-        return None
 
     async def playlist(
         self,
@@ -452,7 +459,12 @@ class YTDLPService:
             if cached is not None and now - cached[0] < STREAM_CACHE_TTL:
                 return cached[1], cached[2]
 
-        info = await self._extract(target, self._base)
+        try:
+            info = await self._extract(target, self._base)
+        except Exception as exc:
+            raise TrackResolutionError(
+                f"No pude resolver el audio de {target!r}: {exc}"
+            ) from exc
         entry = self._first_entry(info)
         if entry is None:
             raise TrackResolutionError(f"Sin resultados para {target!r}")

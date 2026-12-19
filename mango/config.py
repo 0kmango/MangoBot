@@ -161,6 +161,10 @@ class Config:
     llm_fallback_base_url: str = ""
     llm_fallback_api_key: str = ""
     llm_fallback_model: str = ""
+    # Segundo respaldo opcional: se prueba si también falla el primero
+    llm_fallback2_base_url: str = ""
+    llm_fallback2_api_key: str = ""
+    llm_fallback2_model: str = ""
     ai_history_limit: int = 20
     ai_max_reply_chars: int = 1500
     ai_channel_id: int | None = None
@@ -206,7 +210,7 @@ class Config:
     # 0  = hay que decir «oye Mango» en CADA petición.
     # >0 = conversación fluida: sigue el hilo sin repetir la palabra clave, y
     #      con el filtro de intención ignora la charla que no va con él.
-    voice_session_timeout: int = 30
+    voice_session_timeout: int = 0
     # Modelos: `tiny` solo para detectar la palabra clave (5× más rápido),
     # `STT_MODEL` para entender el comando ya dentro de la conversación.
     voice_wake_model: str = "tiny"
@@ -242,6 +246,15 @@ class Config:
             self.llm_fallback_api_key
             and self.llm_fallback_model
             and self.llm_fallback_model != self.llm_model
+        )
+
+    @property
+    def llm_fallback2_enabled(self) -> bool:
+        return bool(
+            self.llm_fallback2_api_key
+            and self.llm_fallback2_model
+            and self.llm_fallback2_model != self.llm_model
+            and self.llm_fallback2_model != self.llm_fallback_model
         )
 
     @property
@@ -320,6 +333,9 @@ def load_config() -> Config:
         llm_fallback_base_url=_str("LLM_FALLBACK_BASE_URL"),
         llm_fallback_api_key=_str("LLM_FALLBACK_API_KEY"),
         llm_fallback_model=_str("LLM_FALLBACK_MODEL"),
+        llm_fallback2_base_url=_str("LLM_FALLBACK2_BASE_URL"),
+        llm_fallback2_api_key=_str("LLM_FALLBACK2_API_KEY"),
+        llm_fallback2_model=_str("LLM_FALLBACK2_MODEL"),
         ai_history_limit=_int("AI_HISTORY_LIMIT", 20, minimum=2, maximum=200),
         ai_max_reply_chars=_int("AI_MAX_REPLY_CHARS", 1500, minimum=80, maximum=4000),
         ai_channel_id=_int_or_none("AI_CHANNEL_ID"),
@@ -356,7 +372,7 @@ def load_config() -> Config:
         voice_energy_music=_float("VOICE_ENERGY_MUSIC", 0.03, minimum=0.0005, maximum=0.5),
         tts_gain=_float("TTS_GAIN", 1.8, minimum=1.0, maximum=3.0),
         voice_session_timeout=_int(
-            "VOICE_SESSION_TIMEOUT", 30, minimum=0, maximum=600
+            "VOICE_SESSION_TIMEOUT", 0, minimum=0, maximum=600
         ),
         voice_conversation_filter=_bool("VOICE_CONVERSATION_FILTER", True),
         voice_say_public=_bool("VOICE_SAY_PUBLIC", False),

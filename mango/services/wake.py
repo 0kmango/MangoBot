@@ -126,8 +126,10 @@ def strip_wake_word(text: str, wake_words: tuple[str, ...]) -> str:
     words = cleaned.split()
     for index, word in enumerate(words):
         if "mango" in normalize(word):
-            remainder = " ".join(words[index + 1 :]).strip(" ,.;:¡!¿?")
-            return remainder or cleaned
+            # Si «Mango» es lo último («Oye Mango.»), no queda petición: se
+            # devuelve vacío para que el bot espere la instrucción, no que se
+            # responda a sí mismo con la palabra clave como si fuera una orden.
+            return " ".join(words[index + 1 :]).strip(" ,.;:¡!¿?")
 
     for word in wake_words:
         pattern = re.compile(re.escape(word), re.IGNORECASE)

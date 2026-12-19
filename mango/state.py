@@ -31,7 +31,11 @@ log = logging.getLogger(__name__)
 
 # Opciones de FFmpeg para streaming: reconexión automática y sin vídeo.
 FFMPEG_OPTIONS = {
-    "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
+    # `-seekable 1` obliga a pedir el audio por rangos (Range). YouTube
+    # responde 403 a las peticiones sin Range de algunos formatos.
+    "before_options": (
+        "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -seekable 1"
+    ),
     "options": "-vn -bufsize 128k",
 }
 
@@ -436,14 +440,19 @@ class GuildPlayer:
     # ---------------------------------------------------------
     # Reproducción
     # ---------------------------------------------------------
-    async def play_next(self, *, depth: int = 0) -> None:
-        """Prepara y reproduce la siguiente canción de la cola."""
+    async def play_next(self, *, depth: int = 0) -> bool:
+        """Prepara y reproduce la siguiente canción de la cola.
+
+        Devuelve ``True`` solo si el audio de la pista quedó listo para sonar.
+        Así quien llama (la IA) sabe si debe confirmar la canción o si ya se
+        avisó del error con un embed.
+        """
         async with self._lock:
             voice = self.voice
             if voice is None or not voice.is_connected():
-                return
+                return False
             if self.is_playing or self.is_paused:
-                return
+                return False
 
             skipped = self._skip_next
             self._skip_next = False
@@ -461,7 +470,7 @@ class GuildPlayer:
             if track is None:
                 self.current = None
                 self._start_idle_timer()
-                return
+                return False
 
             self.current = track
             self.last_track = track
@@ -484,18 +493,18 @@ class GuildPlayer:
                     )
                 )
                 await self.play_next(depth=depth + 1)
-            return
+            return False
 
         if token != self._token:
             log.debug("Reproducción cancelada para %r", track.title)
-            return
+            return False
 
         async with self._lock:
             voice = self.voice
             if voice is None or not voice.is_connected():
-                return
+                return False
             if self.is_playing or self.is_paused:
-                return
+                return False
 
             track.title = meta.get("title") or track.title
             track.duration = int(meta.get("duration") or track.duration or 0)
@@ -516,13 +525,14 @@ class GuildPlayer:
                 mixer.set_music(source, on_end=self._music_finished)
             except Exception:
                 log.exception("FFmpeg/mixer falló para %r", track.title)
-                return
+                return False
 
         if self.silent_next_track:
             self.silent_next_track = False
         else:
             await self.notify(personality.now_playing_embed(track))
         await self._prefetch_next()
+        return True
 
     def _music_finished(self) -> None:
         """Callback del mixer cuando se acaba una canción (hilo de audio)."""

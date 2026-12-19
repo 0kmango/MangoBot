@@ -37,3 +37,5 @@ models/
 
 # --- PID del arranque en segundo plano (Windows) ---
 mango.pid
+# --- Bloqueo de instancia única (se crea al arrancar) ---
+mango.lock

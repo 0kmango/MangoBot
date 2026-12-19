@@ -15,12 +15,14 @@ el script se vuelve a ejecutar automáticamente con el intérprete del `.venv`.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 ES_WINDOWS = os.name == "nt"
+_LOCK_FILE = BASE_DIR / "mango.lock"
 VENV_CANDIDATES = (
     BASE_DIR / ".venv" / "Scripts" / "python.exe",   # Windows
     BASE_DIR / ".venv" / "bin" / "python",           # Linux y macOS
@@ -126,8 +128,57 @@ def _ignorar_sighup() -> None:
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
 
 
+def _adquirir_instancia_unica():
+    """Impide que dos MangoBot respondan a la vez en el mismo token.
+
+    Dos instancias conectadas al mismo bot de Discord contestan *cada una*
+    a todos los comandos: el usuario ve respuestas duplicadas. El bloqueo lo
+    mantiene el sistema operativo mientras el proceso viva; al cerrarse se
+    libera solo, así que un cierre inesperado no deja el archivo atascado.
+    """
+    archivo = None
+    try:
+        # Debe seguir abierto mientras viva el proceso para retener el bloqueo.
+        archivo = open(_LOCK_FILE, "a+b")  # noqa: SIM115
+        if archivo.tell() == 0:
+            archivo.write(b"\0")
+            archivo.flush()
+        archivo.seek(0)
+        if ES_WINDOWS:
+            import msvcrt
+
+            msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(archivo.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        pid = ""
+        if archivo is not None:
+            with contextlib.suppress(Exception):
+                archivo.seek(0)
+                pid = archivo.read(32).decode("ascii", "ignore").strip("\0 \r\n")
+            archivo.close()
+        print(
+            "❌ Ya hay otra instancia de MangoBot en ejecución"
+            + (f" (PID {pid})" if pid else "")
+            + ".\n   Ciérrala antes de abrir otra, o usa:  run.bat --stop",
+            file=sys.stderr,
+        )
+        return None
+    with contextlib.suppress(Exception):
+        archivo.seek(0)
+        archivo.truncate()
+        archivo.write(str(os.getpid()).encode("ascii"))
+        archivo.flush()
+    return archivo
+
+
 def main() -> int:
     _ignorar_sighup()
+    bloqueo = _adquirir_instancia_unica()
+    if bloqueo is None:
+        return 1
     try:
         config = load_config()
     except ConfigError as exc:

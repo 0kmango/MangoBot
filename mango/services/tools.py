@@ -235,7 +235,15 @@ class MangoTools:
             empezo = True
             if not self.announce_tracks:
                 player.silent_next_track = True
-            await player.play_next()
+            if not await player.play_next():
+                # El reproductor ya publicó el embed de error («No pude
+                # preparar…»). No hay que confirmar la canción ni dejar que el
+                # modelo invente un mensaje diciendo que suena.
+                self.handled_reply = True
+                return (
+                    f"No pude preparar «{track.title}»; ya se avisó en el chat. "
+                    "No digas nada más."
+                )
         else:
             empezo = False
 

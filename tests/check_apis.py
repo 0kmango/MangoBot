@@ -109,6 +109,40 @@ async def check_llm_fallback(config) -> None:
     )
 
 
+async def check_llm_fallback2(config) -> None:
+    if not config.llm_fallback2_enabled:
+        info("LLM respaldo 2", "no configurado (opcional)")
+        return
+
+    from mango.services.llm import LLMService
+
+    service = LLMService(
+        base_url=config.llm_fallback2_base_url,
+        api_key=config.llm_fallback2_api_key,
+        model=config.llm_fallback2_model,
+        temperature=0.0,
+    )
+    started = time.perf_counter()
+    try:
+        reply = await service.reply(
+            history=[{"role": "user", "content": "Responde solo con la palabra: ok"}],
+            max_chars=40,
+        )
+    except Exception as exc:  # noqa: BLE001
+        report(
+            False,
+            f"LLM respaldo 2 ({config.llm_fallback2_model})",
+            f"{type(exc).__name__}: {str(exc)[:140]}",
+        )
+        return
+
+    report(
+        True,
+        f"LLM respaldo 2 ({config.llm_fallback2_model})",
+        f"respondió en {time.perf_counter() - started:.2f}s → {reply[:30]!r}",
+    )
+
+
 async def check_stt(config) -> None:
     from mango.services.stt import build_stt
 
@@ -294,6 +328,7 @@ async def main() -> int:
 
     await check_llm(config)
     await check_llm_fallback(config)
+    await check_llm_fallback2(config)
     await check_stt(config)
     await check_tts(config)
     await check_spotify(config)
